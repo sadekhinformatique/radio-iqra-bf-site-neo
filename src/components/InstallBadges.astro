@@ -2,17 +2,28 @@
 import { APK_RELEASE } from '../data/apk';
 
 /**
- * Badges d'installation : APK Android et PWA iPhone.
- * Les visuels de store sont utilisés comme repères, avec des libellés
- * explicites rappelant qu'il ne s'agit pas des magasins officiels.
+ * Badges d'installation : APK Android et PWA (iPhone, Android, ordinateur).
+ *
+ * Comportement du bouton PWA selon l'appareil :
+ *  - Android / Chrome / Edge / ordinateur : déclenche l'invite native du
+ *    navigateur (`beforeinstallprompt`) → installation en une touche ;
+ *  - iPhone / iPad : iOS n'expose aucune invite automatique, le bouton ouvre
+ *    un guide pas à pas animé (Partager → Sur l'écran d'accueil → Ajouter) ;
+ *  - déjà installée : le bouton ouvre l'application ;
+ *  - sans JavaScript ou navigateur sans invite : navigation vers la page
+ *    d'instructions `/telecharger/` (fonction de repli).
+ *
+ * L'APK n'a aucun sens sur iPhone : il est masqué quand la page est ouverte
+ * depuis iOS.
  */
 ---
 
-<div class="store-badges">
+<div class="store-badges" data-install-root>
   <a
     class="store-badge"
     href={APK_RELEASE.proxyPath}
     download="RADIO-IQRA-BF.apk"
+    data-apk-badge
     aria-label="Télécharger l’APK Android, hors Google Play"
   >
     <img src="/icons/badge-google-play.png" alt="" width="297" height="96" loading="lazy" />
@@ -25,12 +36,298 @@ import { APK_RELEASE } from '../data/apk';
   <a
     class="store-badge"
     href="/telecharger/#installer-iphone"
-    aria-label="Installer la PWA sur iPhone, hors App Store"
+    data-pwa-badge
+    aria-label="Installer l’application sur votre téléphone"
   >
     <img src="/icons/badge-app-store.png" alt="" width="311" height="96" loading="lazy" />
     <span class="store-caption">
-      <strong>Installer sur iPhone</strong>
-      <small>PWA · hors App Store</small>
+      <strong data-pwa-title>Installer l’application</strong>
+      <small data-pwa-sub>iPhone, Android et ordinateur</small>
     </span>
   </a>
 </div>
+
+<dialog class="install-guide" data-install-guide aria-labelledby="install-guide-title">
+  <div class="install-guide__inner">
+    <p class="eyebrow">iPhone / iPad</p>
+    <h2 id="install-guide-title">Installer sur l’écran d’accueil</h2>
+
+    <div class="install-guide__figure" aria-hidden="true">
+      <svg viewBox="0 0 132 208" role="img">
+        <rect x="4" y="4" width="124" height="200" rx="18" fill="none" stroke="currentColor" stroke-width="3"></rect>
+        <rect x="16" y="26" width="100" height="146" rx="6" fill="var(--line)"></rect>
+        <rect x="16" y="178" width="100" height="18" rx="6" fill="var(--line)"></rect>
+        <g stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="59" y="181" width="14" height="13" rx="2.5"></rect>
+          <path d="M66 190v-9"></path>
+          <path d="M62.5 185.5 66 182l3.5 3.5"></path>
+        </g>
+        <circle class="install-guide__pulse" cx="66" cy="187.5" r="14"></circle>
+        <path
+          class="install-guide__arrow"
+          d="M116 132c0 24-12 40-30 47"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"></path>
+        <path
+          class="install-guide__arrow"
+          d="M92 172.5 86 179.5 95 182"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"></path>
+      </svg>
+    </div>
+
+    <ol class="install-steps">
+      <li>Touchez le bouton <strong>Partager</strong> en bas de l’écran (carré avec une flèche vers le haut).</li>
+      <li>Faites défiler la feuille et touchez <strong>Sur l’écran d’accueil</strong>.</li>
+      <li>Touchez <strong>Ajouter</strong> : l’icône RADIO IQRA BF apparaît sur votre écran d’accueil.</li>
+    </ol>
+
+    <p class="live-note">
+      Apple n’autorise pas l’installation automatique depuis un navigateur : ces trois gestes sont
+      la méthode officielle. Ouvrez le site depuis <strong>Safari</strong> pour que l’icône soit
+      installée correctement.
+    </p>
+
+    <div class="btn-row">
+      <button class="btn btn-sm btn-gold" type="button" data-guide-close>J’ai compris</button>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .store-badge {
+    cursor: pointer;
+    text-align: start;
+  }
+
+  /* L'APK ne s'installe pas sur iPhone : on n'affiche pas un bouton inutile. */
+  [data-platform='ios'] [data-apk-badge] {
+    display: none;
+  }
+
+  .install-guide {
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    padding: 0;
+    width: min(26rem, calc(100% - 2rem));
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 24px 60px rgb(7 61 50 / 0.28);
+  }
+
+  .install-guide::backdrop {
+    background: rgb(7 61 50 / 0.55);
+    backdrop-filter: blur(2px);
+  }
+
+  .install-guide__inner {
+    display: grid;
+    gap: 0.9rem;
+    padding: 1.4rem 1.4rem 1.5rem;
+  }
+
+  .install-guide__inner h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1.2;
+  }
+
+  .install-guide__figure {
+    display: grid;
+    place-items: center;
+    padding: 0.4rem 0 0.1rem;
+    color: var(--green-900);
+  }
+
+  .install-guide__figure svg {
+    width: 8.5rem;
+    height: auto;
+  }
+
+  .install-guide__pulse {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2.5;
+    transform-origin: 66px 187.5px;
+    animation: guide-pulse 1.6s ease-out infinite;
+  }
+
+  .install-guide__arrow {
+    stroke: var(--gold);
+    stroke-dasharray: 6 7;
+    animation: guide-dash 1.6s linear infinite;
+  }
+
+  .install-guide .install-steps {
+    margin-top: 0;
+  }
+
+  .install-guide .live-note {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  .install-guide .btn-row {
+    margin-top: 0.2rem;
+  }
+
+  @keyframes guide-pulse {
+    0% {
+      transform: scale(0.7);
+      opacity: 0.9;
+    }
+    70% {
+      transform: scale(1.5);
+      opacity: 0;
+    }
+    100% {
+      transform: scale(1.5);
+      opacity: 0;
+    }
+  }
+
+  @keyframes guide-dash {
+    to {
+      stroke-dashoffset: -26;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .install-guide__pulse,
+    .install-guide__arrow {
+      animation: none;
+    }
+  }
+</style>
+
+<script>
+  /** Événement `beforeinstallprompt` : expose `prompt()` et `userChoice`. */
+  interface InstallPromptEvent extends Event {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  }
+
+  type Platform = 'ios' | 'other';
+
+  const isIOS = (): boolean => {
+    const ua = navigator.userAgent;
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    // iPadOS 13+ se fait passer pour un Mac : plusieurs points tactiles = iPad.
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  };
+
+  const isStandalone = (): boolean => {
+    const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      standaloneNavigator.standalone === true
+    );
+  };
+
+  let deferred: InstallPromptEvent | null = null;
+  let installed = isStandalone();
+
+  const guide = document.querySelector<HTMLDialogElement>('[data-install-guide]');
+
+  const platform: Platform = isIOS() ? 'ios' : 'other';
+
+  const refresh = (): void => {
+    document.querySelectorAll<HTMLElement>('[data-install-root]').forEach((root) => {
+      root.dataset.platform = platform;
+      const badge = root.querySelector<HTMLAnchorElement>('[data-pwa-badge]');
+      const title = root.querySelector('[data-pwa-title]');
+      const sub = root.querySelector('[data-pwa-sub]');
+      if (!badge || !title || !sub) return;
+
+      if (installed) {
+        badge.href = '/';
+        title.textContent = 'Ouvrir l’application';
+        sub.textContent = 'Déjà installée sur cet appareil';
+      } else if (deferred) {
+        badge.href = '/telecharger/#installer-iphone';
+        title.textContent = 'Installer l’application';
+        sub.textContent = 'Android ou ordinateur · en une touche';
+      } else if (platform === 'ios') {
+        badge.href = '/telecharger/#installer-iphone';
+        title.textContent = 'Sur l’écran d’accueil';
+        sub.textContent = 'iPhone / iPad · guide en 3 gestes';
+      } else {
+        badge.href = '/telecharger/#installer-iphone';
+        title.textContent = 'Installer l’application';
+        sub.textContent = 'iPhone, Android et ordinateur';
+      }
+    });
+  };
+
+  const openGuide = (): void => {
+    if (!guide) return;
+    if (!guide.open) guide.showModal();
+  };
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    // On bloque l'invite automatique du navigateur pour n'afficher que le nôtre.
+    event.preventDefault();
+    deferred = event as InstallPromptEvent;
+    refresh();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installed = true;
+    deferred = null;
+    if (guide?.open) guide.close();
+    refresh();
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-install-root]').forEach((root) => {
+    const badge = root.querySelector<HTMLAnchorElement>('[data-pwa-badge]');
+    badge?.addEventListener('click', async (event) => {
+      if (installed) return; // Le lien pointe déjà vers l'application.
+
+      if (deferred) {
+        event.preventDefault();
+        const promptEvent = deferred;
+        deferred = null;
+        try {
+          await promptEvent.prompt();
+          const choice = await promptEvent.userChoice;
+          if (choice.outcome === 'accepted') {
+            installed = true;
+          }
+        } catch {
+          // Invite refusée ou indisponible : on retombe sur la page d'instructions.
+        }
+        refresh();
+        return;
+      }
+
+      if (platform === 'ios') {
+        event.preventDefault();
+        openGuide();
+      }
+      // Sinon : navigation normale vers /telecharger/#installer-iphone.
+    });
+  });
+
+  if (guide) {
+    guide
+      .querySelector<HTMLButtonElement>('[data-guide-close]')
+      ?.addEventListener('click', () => guide.close());
+    guide.addEventListener('click', (event) => {
+      if (event.target === guide) guide.close();
+    });
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-open-install-guide]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      openGuide();
+    });
+  });
+
+  refresh();
+</script>
