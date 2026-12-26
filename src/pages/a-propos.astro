@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InstallBadges from '../components/InstallBadges.astro';
 import { SITE } from '../config';
+import { APP_PWA_URL } from '../data/app-pwa';
 ---
 
 <BaseLayout
@@ -92,7 +93,7 @@ import { SITE } from '../config';
           </span>
         </a>
 
-        <a class="support-card support-app" href="https://radio-iqra-tv-live-ccorriger.vercel.app/">
+        <a class="support-card support-app" href={APP_PWA_URL}>
           <span class="support-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="7" y="2" width="10" height="20" rx="2.5" />

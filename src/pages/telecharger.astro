@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InstallBadges from '../components/InstallBadges.astro';
 import { APK_RELEASE } from '../data/apk';
+import { APP_PWA_URL } from '../data/app-pwa';
 
 const title = 'Télécharger l’application';
 ---
@@ -76,17 +77,18 @@ const title = 'Télécharger l’application';
         <p class="eyebrow">iPhone / iPad</p>
         <h2>Installer la PWA</h2>
         <p style="color: var(--muted);">
-          Sur iPhone, il n’y a pas d’APK : le site s’installe comme une application depuis
-          <strong>Safari</strong>. Aucun App Store n’est nécessaire.
+          Sur iPhone, il n’y a pas d’APK : l’application <strong>RADIO IQRA BF</strong> (la même que
+          sur Android) existe en PWA et s’installe depuis <strong>Safari</strong>, sans App Store.
         </p>
         <ol class="install-steps">
-          <li>Ouvrez ce site dans Safari (pas Chrome ni Firefox).</li>
+          <li>Touchez « Ouvrir l’application » : elle s’ouvre dans Safari.</li>
           <li>Touchez le bouton Partager (le carré avec une flèche vers le haut).</li>
           <li>Choisissez « Sur l’écran d’accueil ».</li>
           <li>Touchez « Ajouter » : l’icône RADIO IQRA BF apparaît sur votre écran d’accueil.</li>
         </ol>
         <div class="btn-row" style="margin-top: 1rem;">
-          <button class="btn btn-sm btn-gold" type="button" data-open-install-guide>
+          <a class="btn btn-sm btn-gold" href={APP_PWA_URL}>Ouvrir l’application</a>
+          <button class="btn btn-sm" type="button" data-open-install-guide>
             Voir les gestes à faire
           </button>
         </div>
@@ -99,8 +101,8 @@ const title = 'Télécharger l’application';
       <div class="notice">
         <strong>Et sur Android sans APK ?</strong>
         <p>
-          Touchez « Installer l’application » ci-dessus : Chrome ouvre directement l’invite
-          d’installation en une touche. Elle se met à jour automatiquement, contrairement à l’APK.
+          Touchez « Installer l’application » ci-dessus : Chrome ouvre l’application et propose
+          lui-même l’installation. Elle se met à jour automatiquement, contrairement à l’APK.
         </p>
       </div>
     </div>

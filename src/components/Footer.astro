@@ -1,5 +1,6 @@
 ---
 import { SITE } from '../config';
+import { APP_PWA_URL } from '../data/app-pwa';
 
 const year = new Date().getFullYear();
 ---
@@ -51,7 +52,7 @@ const year = new Date().getFullYear();
           <li><a href="/contact/">Contact</a></li>
           <li><a href={SITE.youtube.url} rel="noopener">Chaîne YouTube {SITE.youtube.handle}</a></li>
           <li><a href={SITE.stream.publicPage} rel="noopener">Page publique de la radio</a></li>
-          <li><a href="https://radio-iqra-tv-live-ccorriger.vercel.app/" rel="noopener">Application (PWA)</a></li>
+          <li><a href={APP_PWA_URL} rel="noopener">Application (PWA)</a></li>
           <li><a href="/sources/">Sources et corrections</a></li>
           <li><a href="/confidentialite/">Confidentialité</a></li>
         </ul>

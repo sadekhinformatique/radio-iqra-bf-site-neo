@@ -1,17 +1,18 @@
 ---
+import { APP_PWA_URL } from '../data/app-pwa';
 import { APK_RELEASE } from '../data/apk';
 
 /**
- * Badges d'installation : APK Android et PWA (iPhone, Android, ordinateur).
+ * Badges d'installation : APK Android et PWA de l'application.
  *
- * Comportement du bouton PWA selon l'appareil :
- *  - Android / Chrome / Edge / ordinateur : déclenche l'invite native du
- *    navigateur (`beforeinstallprompt`) → installation en une touche ;
+ * La PWA (projet Expo compilé pour le web) est hébergée sur Vercel et le
+ * bouton y pointe directement :
+ *  - Android / Chrome / ordinateur : Chrome ouvre l'application et propose
+ *    lui-même l'installation (invite native du navigateur) ;
  *  - iPhone / iPad : iOS n'expose aucune invite automatique, le bouton ouvre
- *    un guide pas à pas animé (Partager → Sur l'écran d'accueil → Ajouter) ;
- *  - déjà installée : le bouton ouvre l'application ;
- *  - sans JavaScript ou navigateur sans invite : navigation vers la page
- *    d'instructions `/telecharger/` (fonction de repli).
+ *    un guide pas à pas (Partager → Sur l'écran d'accueil → Ajouter) puis
+ *    emmène l'utilisateur sur la PWA dans Safari ;
+ *  - sans JavaScript : navigation directe vers la PWA (fonction de repli).
  *
  * L'APK n'a aucun sens sur iPhone : il est masqué quand la page est ouverte
  * depuis iOS.
@@ -19,6 +20,19 @@ import { APK_RELEASE } from '../data/apk';
 ---
 
 <div class="store-badges" data-install-root>
+  <a
+    class="store-badge"
+    href={APP_PWA_URL}
+    data-pwa-badge
+    aria-label="Ouvrir l’application RADIO IQRA BF (PWA)"
+  >
+    <img src="/icons/badge-app-store.png" alt="" width="311" height="96" loading="lazy" />
+    <span class="store-caption">
+      <strong>Installer l’application</strong>
+      <small>iPhone, Android et ordinateur</small>
+    </span>
+  </a>
+
   <a
     class="store-badge"
     href={APK_RELEASE.proxyPath}
@@ -30,19 +44,6 @@ import { APK_RELEASE } from '../data/apk';
     <span class="store-caption">
       <strong>Télécharger l’APK</strong>
       <small>Android · hors Play Store</small>
-    </span>
-  </a>
-
-  <a
-    class="store-badge"
-    href="/telecharger/#installer-iphone"
-    data-pwa-badge
-    aria-label="Installer l’application sur votre téléphone"
-  >
-    <img src="/icons/badge-app-store.png" alt="" width="311" height="96" loading="lazy" />
-    <span class="store-caption">
-      <strong data-pwa-title>Installer l’application</strong>
-      <small data-pwa-sub>iPhone, Android et ordinateur</small>
     </span>
   </a>
 </div>
@@ -82,19 +83,23 @@ import { APK_RELEASE } from '../data/apk';
     </div>
 
     <ol class="install-steps">
+      <li>Touchez <strong>Ouvrir l’application</strong> : la PWA s’ouvre dans <strong>Safari</strong>.</li>
       <li>Touchez le bouton <strong>Partager</strong> en bas de l’écran (carré avec une flèche vers le haut).</li>
       <li>Faites défiler la feuille et touchez <strong>Sur l’écran d’accueil</strong>.</li>
       <li>Touchez <strong>Ajouter</strong> : l’icône RADIO IQRA BF apparaît sur votre écran d’accueil.</li>
     </ol>
 
     <p class="live-note">
-      Apple n’autorise pas l’installation automatique depuis un navigateur : ces trois gestes sont
-      la méthode officielle. Ouvrez le site depuis <strong>Safari</strong> pour que l’icône soit
-      installée correctement.
+      Apple n’autorise pas l’installation automatique depuis un navigateur : ces gestes sont la
+      méthode officielle. Si le site est ouvert dans un autre navigateur que Safari, ouvrez le lien
+      depuis Safari pour que l’icône soit installée correctement.
     </p>
 
     <div class="btn-row">
-      <button class="btn btn-sm btn-gold" type="button" data-guide-close>J’ai compris</button>
+      <button class="btn btn-sm btn-gold" type="button" data-guide-open-app>
+        Ouvrir l’application
+      </button>
+      <button class="btn btn-sm" type="button" data-guide-close>Fermer</button>
     </div>
   </div>
 </dialog>
@@ -206,13 +211,7 @@ import { APK_RELEASE } from '../data/apk';
 </style>
 
 <script>
-  /** Événement `beforeinstallprompt` : expose `prompt()` et `userChoice`. */
-  interface InstallPromptEvent extends Event {
-    prompt: () => Promise<void>;
-    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-  }
-
-  type Platform = 'ios' | 'other';
+  import { APP_PWA_URL } from '../data/app-pwa';
 
   const isIOS = (): boolean => {
     const ua = navigator.userAgent;
@@ -221,106 +220,38 @@ import { APK_RELEASE } from '../data/apk';
     return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
   };
 
-  const isStandalone = (): boolean => {
-    const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
-    return (
-      window.matchMedia('(display-mode: standalone)').matches ||
-      standaloneNavigator.standalone === true
-    );
-  };
-
-  let deferred: InstallPromptEvent | null = null;
-  let installed = isStandalone();
-
   const guide = document.querySelector<HTMLDialogElement>('[data-install-guide]');
 
-  const platform: Platform = isIOS() ? 'ios' : 'other';
-
-  const refresh = (): void => {
-    document.querySelectorAll<HTMLElement>('[data-install-root]').forEach((root) => {
-      root.dataset.platform = platform;
-      const badge = root.querySelector<HTMLAnchorElement>('[data-pwa-badge]');
-      const title = root.querySelector('[data-pwa-title]');
-      const sub = root.querySelector('[data-pwa-sub]');
-      if (!badge || !title || !sub) return;
-
-      if (installed) {
-        badge.href = '/';
-        title.textContent = 'Ouvrir l’application';
-        sub.textContent = 'Déjà installée sur cet appareil';
-      } else if (deferred) {
-        badge.href = '/telecharger/#installer-iphone';
-        title.textContent = 'Installer l’application';
-        sub.textContent = 'Android ou ordinateur · en une touche';
-      } else if (platform === 'ios') {
-        badge.href = '/telecharger/#installer-iphone';
-        title.textContent = 'Sur l’écran d’accueil';
-        sub.textContent = 'iPhone / iPad · guide en 3 gestes';
-      } else {
-        badge.href = '/telecharger/#installer-iphone';
-        title.textContent = 'Installer l’application';
-        sub.textContent = 'iPhone, Android et ordinateur';
-      }
-    });
-  };
-
   const openGuide = (): void => {
-    if (!guide) return;
-    if (!guide.open) guide.showModal();
+    if (guide && !guide.open) guide.showModal();
   };
-
-  window.addEventListener('beforeinstallprompt', (event) => {
-    // On bloque l'invite automatique du navigateur pour n'afficher que le nôtre.
-    event.preventDefault();
-    deferred = event as InstallPromptEvent;
-    refresh();
-  });
-
-  window.addEventListener('appinstalled', () => {
-    installed = true;
-    deferred = null;
-    if (guide?.open) guide.close();
-    refresh();
-  });
 
   document.querySelectorAll<HTMLElement>('[data-install-root]').forEach((root) => {
+    if (isIOS()) root.dataset.platform = 'ios';
+
     const badge = root.querySelector<HTMLAnchorElement>('[data-pwa-badge]');
-    badge?.addEventListener('click', async (event) => {
-      if (installed) return; // Le lien pointe déjà vers l'application.
-
-      if (deferred) {
-        event.preventDefault();
-        const promptEvent = deferred;
-        deferred = null;
-        try {
-          await promptEvent.prompt();
-          const choice = await promptEvent.userChoice;
-          if (choice.outcome === 'accepted') {
-            installed = true;
-          }
-        } catch {
-          // Invite refusée ou indisponible : on retombe sur la page d'instructions.
-        }
-        refresh();
-        return;
-      }
-
-      if (platform === 'ios') {
+    badge?.addEventListener('click', (event) => {
+      // Sur iOS : on montre d'abord les 3 gestes, puis on emmène sur la PWA.
+      if (isIOS()) {
         event.preventDefault();
         openGuide();
       }
-      // Sinon : navigation normale vers /telecharger/#installer-iphone.
+      // Ailleurs : navigation directe vers la PWA (Chrome y propose
+      // nativement l'installation).
     });
   });
 
-  if (guide) {
-    guide
-      .querySelector<HTMLButtonElement>('[data-guide-close]')
-      ?.addEventListener('click', () => guide.close());
-    guide.addEventListener('click', (event) => {
-      if (event.target === guide) guide.close();
-    });
-  }
+  guide?.querySelector<HTMLButtonElement>('[data-guide-open-app]')?.addEventListener('click', () => {
+    window.location.href = APP_PWA_URL;
+  });
+
+  guide?.querySelector<HTMLButtonElement>('[data-guide-close]')?.addEventListener('click', () => {
+    guide.close();
+  });
+
+  guide?.addEventListener('click', (event) => {
+    if (event.target === guide) guide.close();
+  });
 
   document.querySelectorAll<HTMLButtonElement>('[data-open-install-guide]').forEach((button) => {
     button.addEventListener('click', (event) => {
@@ -328,6 +259,4 @@ import { APK_RELEASE } from '../data/apk';
       openGuide();
     });
   });
-
-  refresh();
 </script>
