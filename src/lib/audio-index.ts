@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+
+import audioRaw from '../server/audio-index.json?raw';
 
 /** Index AzuraCast des audios d'apprentissage : clé logique -> [unique_id, file_id]. */
 
@@ -19,16 +20,19 @@ const KEY_PATTERNS: Record<string, RegExp> = {
 const CACHE_MS = 5 * 60 * 1000;
 let cache: { at: number; sets: Sets } | null = null;
 
-function indexPath(): string {
-  if (process.env.AUDIO_INDEX_PATH) return process.env.AUDIO_INDEX_PATH;
-  return import.meta.env.PROD
-    ? path.join(process.cwd(), 'audio-index.json')
-    : path.join(process.cwd(), 'src', 'server', 'audio-index.json');
+/**
+ * L'index est intégré au bundle par Vite (`?raw`) : la fonction serverless de
+ * Vercel n'a pas accès aux fichiers du dépôt. `AUDIO_INDEX_PATH` reste possible
+ * pour une source externe (tests, données régénérées).
+ */
+async function indexSource(): Promise<string> {
+  if (process.env.AUDIO_INDEX_PATH) return readFile(process.env.AUDIO_INDEX_PATH, 'utf8');
+  return audioRaw;
 }
 
 async function loadSets(): Promise<Sets> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.sets;
-  const raw = await readFile(indexPath(), 'utf8');
+  const raw = await indexSource();
   const parsed = JSON.parse(raw) as { sets?: Record<string, Record<string, unknown>> };
   const sets: Sets = {};
   for (const [set, entries] of Object.entries(parsed.sets ?? {})) {

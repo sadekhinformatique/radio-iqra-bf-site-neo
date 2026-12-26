@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
+
+import quranRaw from '../server/quran.json?raw';
 
 /** Accès serveur aux textes coraniques (arabe + traduction française). */
 
@@ -28,11 +29,14 @@ interface QuranData {
 
 let cache: QuranData | null = null;
 
-function dataPath(): string {
-  if (process.env.QURAN_DATA_PATH) return process.env.QURAN_DATA_PATH;
-  return import.meta.env.PROD
-    ? path.join(process.cwd(), 'quran.json')
-    : path.join(process.cwd(), 'src', 'server', 'quran.json');
+/**
+ * Le fichier est intégré au bundle par Vite (`?raw`) : sur Vercel, la fonction
+ * serverless n'a pas accès aux fichiers du dépôt, seulement à son propre bundle.
+ * `QURAN_DATA_PATH` reste possible pour une source externe.
+ */
+function quranSource(): string {
+  if (process.env.QURAN_DATA_PATH) return readFileSync(process.env.QURAN_DATA_PATH, 'utf8');
+  return quranRaw;
 }
 
 function titleCase(value: string): string {
@@ -45,7 +49,7 @@ function titleCase(value: string): string {
 
 function load(): QuranData {
   if (cache) return cache;
-  const parsed = JSON.parse(readFileSync(dataPath(), 'utf8')) as QuranData;
+  const parsed = JSON.parse(quranSource()) as QuranData;
   if (!Array.isArray(parsed.surahs) || parsed.surahs.length !== 114) {
     throw new Error('Données coraniques invalides : 114 sourates attendues.');
   }
