@@ -311,7 +311,7 @@ async function renderShareImage(options: ShareImageOptions): Promise<Blob | null
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = "400 26px 'PT Sans', Arial, sans-serif";
-  ctx.fillText('radio-iqra-bf-site.fly.dev', padX, HEIGHT - 86);
+  ctx.fillText('www.radioiqrabf.com', padX, HEIGHT - 86);
   ctx.restore();
 
   return new Promise((resolve) => {

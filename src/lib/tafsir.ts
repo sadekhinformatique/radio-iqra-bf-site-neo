@@ -187,7 +187,7 @@ export async function fetchTafsir(
     const response = await fetch(sourceUrl, {
       signal: controller.signal,
       headers: {
-        'user-agent': 'RADIO-IQRA-BF-Site/1.0 (+https://radio-iqra-bf-site.fly.dev)',
+        'user-agent': 'RADIO-IQRA-BF-Site/1.0 (+https://www.radioiqrabf.com)',
       },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

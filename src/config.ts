@@ -2,7 +2,7 @@
  * Identité et services de RADIO IQRA BF pour le site.
  * Aucune donnée inventée : les valeurs absentes restent `null` et sont masquées.
  */
-export const SITE_URL = 'https://radio-iqra-bf-site.fly.dev';
+export const SITE_URL = 'https://www.radioiqrabf.com';
 
 export const SITE = {
   name: 'RADIO IQRA BF',
