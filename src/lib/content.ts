@@ -3,7 +3,13 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
-/** Contenu éditable depuis le panneau d'administration (stocké hors du dépôt en production). */
+import { kvGet, kvSet, useDatabase } from './db/kv';
+
+/**
+ * Contenu éditable depuis le panneau d'administration.
+ * En production (projet `neo` sur Vercel) il vit dans la table `kv` de Neon ;
+ * sans `DATABASE_URL` (tests, dev local) il reste sur disque, comme avant.
+ */
 
 export const ContactSchema = z.object({
   email: z.email().nullable(),
@@ -72,19 +78,29 @@ export function getDataDir(): string {
 
 async function readValidated<T>(fileName: string, schema: z.ZodType<T>, fallback: T): Promise<T> {
   try {
-    const raw = await readFile(path.join(getDataDir(), fileName), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
+    let parsed: unknown;
+    if (useDatabase()) {
+      parsed = await kvGet<unknown>(fileName, null);
+      if (parsed === null) return fallback;
+    } else {
+      parsed = JSON.parse(await readFile(path.join(getDataDir(), fileName), 'utf8'));
+    }
     const result = schema.safeParse(parsed);
     if (result.success) return result.data;
     console.error(`Contenu invalide dans ${fileName} : schéma non respecté.`);
-  } catch {
+  } catch (error) {
     // Fichier absent au premier démarrage : valeurs par défaut, sans invention.
+    if (useDatabase()) console.error(`Lecture de ${fileName} impossible :`, error);
   }
   return fallback;
 }
 
 async function writeValidated<T>(fileName: string, schema: z.ZodType<T>, value: T): Promise<void> {
   const validated = schema.parse(value);
+  if (useDatabase()) {
+    await kvSet(fileName, validated);
+    return;
+  }
   const directory = getDataDir();
   await mkdir(directory, { recursive: true });
   const target = path.join(directory, fileName);

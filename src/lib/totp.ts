@@ -4,6 +4,7 @@ import * as OTPAuth from 'otpauth';
 import { z } from 'zod';
 
 import { getDataDir } from './content';
+import { kvGet, kvSet, useDatabase } from './db/kv';
 
 /** Second facteur TOTP (application d'authentification), stocké sur le volume. */
 
@@ -23,6 +24,11 @@ const EMPTY: TotpState = { totpSecret: null };
 
 export async function readTotpState(): Promise<TotpState> {
   try {
+    if (useDatabase()) {
+      const stored = await kvGet<unknown>(AUTH_FILE, null);
+      const parsed = TotpFileSchema.safeParse(stored);
+      return parsed.success ? parsed.data : EMPTY;
+    }
     const raw = await readFile(path.join(getDataDir(), AUTH_FILE), 'utf8');
     const parsed = TotpFileSchema.safeParse(JSON.parse(raw) as unknown);
     return parsed.success ? parsed.data : EMPTY;
@@ -32,11 +38,15 @@ export async function readTotpState(): Promise<TotpState> {
 }
 
 export async function saveTotpSecret(secret: string | null): Promise<void> {
+  const value = TotpFileSchema.parse({ totpSecret: secret });
+  if (useDatabase()) {
+    await kvSet(AUTH_FILE, value);
+    return;
+  }
   const directory = getDataDir();
   await mkdir(directory, { recursive: true });
   const target = path.join(directory, AUTH_FILE);
   const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  const value = TotpFileSchema.parse({ totpSecret: secret });
   await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
   try {
     await rename(temp, target);

@@ -1,12 +1,10 @@
 import type { APIRoute } from 'astro';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 
-import { contentTypeForFile, getMediaDir, isMediaFileName } from '../../lib/media';
+import { isMediaFileName, readMedia } from '../../lib/media';
 
 export const prerender = false;
 
-/** Images (WebP) et pièces jointes des annonces, lues dans le volume de données. */
+/** Images (WebP) et pièces jointes des annonces, lues dans Neon (ou sur disque en dev). */
 export const GET: APIRoute = async ({ params }) => {
   const file = params.file ?? '';
   if (!isMediaFileName(file)) {
@@ -14,10 +12,11 @@ export const GET: APIRoute = async ({ params }) => {
   }
 
   try {
-    const data = await readFile(path.join(getMediaDir(), file));
+    const media = await readMedia(file);
+    if (!media) return new Response('Fichier introuvable.', { status: 404 });
     const headers: Record<string, string> = {
-      'Content-Type': contentTypeForFile(file),
-      'Content-Length': String(data.byteLength),
+      'Content-Type': media.mime,
+      'Content-Length': String(media.data.byteLength),
       'Cache-Control': 'public, max-age=31536000, immutable',
     };
     if (file.endsWith('.webp')) {
@@ -25,8 +24,9 @@ export const GET: APIRoute = async ({ params }) => {
     } else {
       headers['Content-Disposition'] = `inline; filename="${file}"`;
     }
-    return new Response(new Uint8Array(data), { headers });
-  } catch {
+    return new Response(new Uint8Array(media.data), { headers });
+  } catch (error) {
+    console.error('[media] Lecture impossible:', error);
     return new Response('Fichier introuvable.', { status: 404 });
   }
 };

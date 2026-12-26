@@ -2,7 +2,7 @@
 
 Site public de RADIO IQRA BF / RADIO IQRA TV, construit avec Astro.
 
-- En ligne : https://radio-iqra-bf-site.fly.dev/
+- En ligne : https://www.radioiqrabf.com/ (déploiement : Vercel + Neon, voir plus bas)
 - Chaîne YouTube : https://www.youtube.com/@RADIOIQRA-TV
 - Langue : français uniquement
 - Pas de page de donation
@@ -35,30 +35,54 @@ npm run build        # build Astro (site statique + serveur admin)
 npm run sync:youtube # met à jour src/data/videos.json
 ```
 
-## Déploiement sur Render (Blueprint)
+## Déploiement (Vercel + Neon)
 
-Le site est prêt à être déployé via [render.yaml](render.yaml) (Docker, `region: frankfurt`,
-`healthCheckPath: /robots.txt`) :
+Ce dépôt (`radio-iqra-bf-site-neo`) est la version **sans disque** du site : le contenu
+éditable vit dans **Neon** (Postgres) et le site est servi par **Vercel**, tous les deux
+sur leur offre gratuite. L'ancien dépôt `radio-iqra-bf-site` (Render/Fly.io) reste le
+service payant d'origine.
 
-1. Sur [dashboard.render.com](https://dashboard.render.com/) → **New → Blueprint** → sélectionner le dépôt `sadekhinformatique/radio-iqra-bf-site`.
-2. Le Blueprint lit ce fichier à la racine du dépôt. Il crée un service **Starter** (requis sur Render pour disposer d'un disque persistant et éviter la mise en veille) avec un disque `iqra-data` (1 Go) monté sur `/data`. Le build utilise le `Dockerfile` du dépôt.
-3. Renseigner `ADMIN_PASSWORD` (12 caractères minimum) dans le tableau de bord Render ; `SESSION_SECRET` est généré automatiquement (`generateValue: true`), et `DATA_DIR=/data`, `HOST=0.0.0.0`, `PORT=8080` sont préconfigurés.
-4. Vérifier `/robots.txt` (point de santé) puis `/admin/login/`, et refaire un envoi d'image dans les annonces.
+1. Créer un projet Neon (region proche de Vercel) et récupérer la **chaîne de connexion**
+   (pooled) : elle deviendra `DATABASE_URL`.
+2. Sur [vercel.com/new](https://vercel.com/new) → importer le dépôt GitHub
+   `sadekhinformatique/radio-iqra-bf-site-neo` (framework détecté : Astro, build `npm run build`).
+3. Ajouter les variables d'environnement du projet Vercel (Production + Preview) :
+   `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET`.
+4. Déployer. Le premier appel à l'administration crée automatiquement les tables
+   `kv`, `media` et `audit` (voir `src/lib/db/schema.ts`).
+5. Vérifier : `/robots.txt`, `/admin/login/`, puis un envoi d'image dans les annonces.
+6. (Optionnel) domaine `www.radioiqrabf.com` : *Project → Settings → Domains*, puis un
+   CNAME chez le registrar vers `cname.vercel-dns.com`.
 
-### Variables d'environnement (Render)
+Commandes CLI utiles (CLI Vercel déjà connectée) :
 
-- `DATA_DIR=/data` : dossier des annonces, images et pièces jointes, sur le disque persistant `/data`. Il est défini par le Blueprint ; ne pas le changer.
-- `ADMIN_PASSWORD` : mot de passe de l'administration (12 caractères minimum). À saisir dans Render (champ `sync: false`, secret de service).
-- `SESSION_SECRET` : secret de signature des sessions (32 caractères minimum). Le Blueprint le génère automatiquement ; ne pas le supprimer après le premier déploiement, sinon toutes les sessions sont invalides.
-- `HOST=0.0.0.0` et `PORT=8080` : défauts du serveur sur Render.
+```bash
+vercel link --yes --project radio-iqra-bf-site-neo
+printf '%s' "$DATABASE_URL" | vercel env add DATABASE_URL production
+vercel --yes --prod
+```
 
-Le plan gratuit de Render ne propose pas de disque persistant et met le service en veille après 15 minutes : les uploads seraient perdus au redémarrage. Le plan Starter est donc requis.
+### Variables d'environnement (Vercel)
+
+- `DATABASE_URL` : chaîne de connexion Neon (pooler). **Obligatoire** : sans elle, le site
+  bascule sur des fichiers locaux qui n'existent pas sur Vercel et l'administration renvoie
+  des erreurs de stockage.
+- `ADMIN_PASSWORD` : mot de passe de l'administration (12 caractères minimum).
+- `SESSION_SECRET` : secret de signature des sessions (32 caractères minimum). À conserver
+  après le premier déploiement, sinon toutes les sessions sont invalides.
+- `DATA_DIR` : plus nécessaire en production (le contenu est dans Neon). En développement
+  local sans `DATABASE_URL`, il pointe vers un dossier local ignoré par Git.
 
 ### Formats d'images et pièces jointes (annonces)
 
-- **Images acceptées** (converties en WebP 1600 px + vignette 480 px, **12 Mo max. par fichier**) : JPG, PNG, WebP, GIF, AVIF, BMP, TIFF.
-- **HEIC / HEIF non pris en charge** : les binaires précompilés `sharp`/`libvips` n'incluent pas le décodeur HEVC. Un fichier `.heic` ou `.heif` est refusé avec le message « format non pris en charge (HEIC/HEIF) : exportez en JPG, PNG ou WebP ». Exportez ces photos en JPG, PNG ou WebP avant l'envoi.
-- **Pièces jointes** (**10 Mo max.**, 3 fichiers par annonce) : PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS, TXT, MP3/M4A, ZIP.
+- **Images acceptées** (**4 Mo max.**) : JPG, PNG, WebP, GIF, AVIF, BMP, TIFF.
+  L'image est redimensionnée à 1600 px **dans le navigateur** puis convertie en WebP avec une
+  vignette 480 px, ce qui tient dans la limite de 4,5 Mo des fonctions Vercel. Les octets sont
+  stockés dans la table `media` de Neon.
+- **HEIC / HEIF non pris en charge** : les binaires précompilés `sharp`/`libvips` n'incluent pas
+  le décodeur HEVC. Exportez ces photos en JPG, PNG ou WebP avant l'envoi.
+- **Pièces jointes** (**4 Mo max.**, 3 fichiers par annonce) : PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX,
+  ODT/ODS, TXT, MP3/M4A, ZIP.
 
 ## APK Android
 
@@ -71,7 +95,7 @@ puis redéployer. L'APK actuel est signé par EAS : `com.radioiqrabf.app`, versi
 
 ## Administration
 
-Panneau : `https://radio-iqra-bf-site.fly.dev/admin/` (connexion par mot de passe unique).
+Panneau : `https://www.radioiqrabf.com/admin/` (connexion par mot de passe unique).
 
 - Gestion des coordonnées et des liens de communauté (WhatsApp, Telegram, Facebook).
 - Gestion des annonces publiées (page Actualités et accueil) et des descriptions de programmes.
@@ -80,16 +104,17 @@ Panneau : `https://radio-iqra-bf-site.fly.dev/admin/` (connexion par mot de pass
 - Double authentification TOTP, journal d'audit et export JSON des contenus.
 - Session signée (HMAC), cookie `HttpOnly`/`Secure`/`SameSite=Strict`, jeton CSRF,
   limitation des tentatives de connexion, en-têtes de sécurité (CSP, HSTS, frame-ancestors).
-- Le contenu est stocké dans `DATA_DIR` (`/data` sur Render, disque persistant `iqra-data`), jamais dans le dépôt.
+- Le contenu est stocké dans **Neon** (tables `kv`, `media`, `audit`), jamais dans le dépôt.
 
 Variables d'environnement de production (jamais commitées) :
 
-- `DATA_DIR=/data` (préconfiguré dans `render.yaml`)
-- `ADMIN_PASSWORD` : mot de passe administrateur (12 caractères minimum, à saisir dans Render)
-- `SESSION_SECRET` : secret aléatoire (32 caractères minimum, généré automatiquement par le Blueprint Render)
+- `DATABASE_URL` : chaîne de connexion Neon (à saisir dans Vercel)
+- `ADMIN_PASSWORD` : mot de passe administrateur (12 caractères minimum, à saisir dans Vercel)
+- `SESSION_SECRET` : secret aléatoire (32 caractères minimum, à saisir dans Vercel)
 
-En développement, définir ces variables d'environnement et `DATA_DIR` vers un dossier local
-ignoré par Git. Sans ces secrets, l'administration refuse la connexion (aucune valeur par défaut).
+En développement, définir ces variables d'environnement ; sans `DATABASE_URL` le contenu
+éditable est écrit dans `DATA_DIR` (dossier local ignoré par Git). Sans ces secrets,
+l'administration refuse la connexion (aucune valeur par défaut).
 
 Pour synchroniser depuis un fichier yt-dlp existant :
 

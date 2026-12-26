@@ -15,8 +15,9 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/node": "^11.2.2",
     "@astrojs/sitemap": "^3.7.8",
+    "@astrojs/vercel": "^12.0.3",
+    "@neondatabase/serverless": "^1.2.2",
     "adhan": "^4.4.6",
     "astro": "^7.5.2",
     "otpauth": "^9.6.0",

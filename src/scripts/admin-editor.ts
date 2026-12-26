@@ -148,8 +148,8 @@ function setupForm(form: HTMLFormElement): void {
     const code = error instanceof Error ? error.message : '';
     const detail = (error as { detail?: string } | null)?.detail ?? '';
     const withDetail = (message: string): string => (detail ? `${message} (${detail})` : message);
-    if (code === 'image-trop-lourde') return 'Image trop lourde (12 Mo maximum).';
-    if (code === 'fichier-trop-lourd') return 'Fichier trop lourd (10 Mo maximum).';
+    if (code === 'image-trop-lourde') return 'Image trop lourde (4 Mo maximum).';
+    if (code === 'fichier-trop-lourd') return 'Fichier trop lourd (4 Mo maximum).';
     if (code === 'format-heic-non-supporte') {
       return 'Format HEIC/HEIF non pris en charge par le serveur. Exportez la photo en JPG, PNG ou WebP.';
     }
@@ -206,13 +206,50 @@ function setupForm(form: HTMLFormElement): void {
     input.click();
   };
 
+  /**
+   * Réduit l'image dans le navigateur (1600 px, WebP) avant l'envoi : une photo
+   * de téléphone pèse souvent plusieurs Mo, au-delà de la limite de 4,5 Mo des
+   * fonctions Vercel. Si la conversion échoue, on envoie l'original tel quel.
+   */
+  const compressForUpload = async (file: File): Promise<File> => {
+    if (!file.type.startsWith('image/')) return file;
+    if (file.size <= 1024 * 1024) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const longest = Math.max(bitmap.width, bitmap.height);
+      const scale = Math.min(1, 1600 / longest);
+      if (scale === 1 && file.size <= 3 * 1024 * 1024) {
+        bitmap.close();
+        return file;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) {
+        bitmap.close();
+        return file;
+      }
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', 0.85),
+      );
+      if (!blob || blob.size >= file.size) return file;
+      const base = file.name.replace(/\.[^.]+$/, '') || 'image';
+      return new File([blob], `${base}.webp`, { type: 'image/webp', lastModified: Date.now() });
+    } catch {
+      return file;
+    }
+  };
+
   const sendImage = async (
     file: File,
     onDone: (image: UploadedImage) => void,
   ): Promise<void> => {
     say('Conversion de l’image en WebP…');
     try {
-      const result = await upload('image', file);
+      const result = await upload('image', await compressForUpload(file));
       const image = result as UploadedImage;
       say(`Image prête : ${readableSize(image.size)} (WebP ${image.width} px).`, 'ok');
       onDone(image);

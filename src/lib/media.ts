@@ -1,14 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 
 import { getDataDir } from './content';
+import { db } from './db/config';
+import { useDatabase } from './db/kv';
+import { ensureSchema } from './db/schema';
 
-/** Images et fichiers joints aux annonces, stockés dans le volume de données. */
+/**
+ * Images et fichiers joints aux annonces.
+ * En production (projet `neo`), les octets vivent dans la table `media` de Neon :
+ * Vercel n'a pas de disque persistant. Sans `DATABASE_URL`, on écrit sur disque
+ * comme sur l'ancien site (tests et dev local).
+ */
 
-export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+// Limite de payload des fonctions Vercel : 4,5 Mo. On garde une marge.
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 3;
 
 const IMAGE_WIDTH = 1600;
@@ -96,6 +105,55 @@ export interface StoredImage {
   thumbSize: number;
 }
 
+interface MediaRow {
+  url: string;
+  filename: string;
+  mime: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  kind: 'image' | 'file';
+  data: Buffer;
+}
+
+/** Écrit une ou deux lignes de médias dans Neon (une requête par ligne). */
+async function persistMedia(rows: MediaRow[]): Promise<void> {
+  await ensureSchema();
+  const sql = db();
+  for (const row of rows) {
+    await sql`
+      INSERT INTO media (url, filename, mime, bytes, width, height, kind, data)
+      VALUES (${row.url}, ${row.filename}, ${row.mime}, ${row.bytes},
+              ${row.width}, ${row.height}, ${row.kind}, ${row.data})
+      ON CONFLICT (url) DO UPDATE SET
+        mime = EXCLUDED.mime, bytes = EXCLUDED.bytes,
+        width = EXCLUDED.width, height = EXCLUDED.height,
+        data = EXCLUDED.data
+    `;
+  }
+}
+
+/** Lit un média stocké (octets + type MIME), ou `null` s'il n'existe pas. */
+export async function readMedia(file: string): Promise<{ data: Buffer; mime: string } | null> {
+  if (useDatabase()) {
+    const rows = await db()`
+      SELECT data, mime FROM media WHERE url = ${`/media/${file}`} LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    const data = rows[0].data;
+    return {
+      data: Buffer.isBuffer(data) ? data : Buffer.from(data as Uint8Array),
+      mime: String(rows[0].mime),
+    };
+  }
+  try {
+    const data = await readFile(path.join(getMediaDir(), file));
+    return { data, mime: contentTypeForFile(file) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Convertit une image en WebP : version large (1600 px max.) pour la page de l'annonce,
  * version 480 px pour les listes. L'original n'est pas conservé.
@@ -117,12 +175,37 @@ export async function storeImage(input: Buffer): Promise<StoredImage> {
     .webp({ quality: 72, effort: 4 })
     .toBuffer({ resolveWithObject: true });
 
-  const directory = getMediaDir();
-  await mkdir(directory, { recursive: true });
-  await Promise.all([
-    writeFile(path.join(directory, file), main.data),
-    writeFile(path.join(directory, thumb), small.data),
-  ]);
+  if (useDatabase()) {
+    await persistMedia([
+      {
+        url: `/media/${file}`,
+        filename: file,
+        mime: 'image/webp',
+        bytes: main.data.length,
+        width: main.info.width,
+        height: main.info.height,
+        kind: 'image',
+        data: main.data,
+      },
+      {
+        url: `/media/${thumb}`,
+        filename: thumb,
+        mime: 'image/webp',
+        bytes: small.data.length,
+        width: small.info.width,
+        height: small.info.height,
+        kind: 'image',
+        data: small.data,
+      },
+    ]);
+  } else {
+    const directory = getMediaDir();
+    await mkdir(directory, { recursive: true });
+    await Promise.all([
+      writeFile(path.join(directory, file), main.data),
+      writeFile(path.join(directory, thumb), small.data),
+    ]);
+  }
 
   return {
     file,
@@ -161,11 +244,27 @@ export async function storeAttachment(
   }
   const clean = safeFileName(originalName.replace(/\.[^.]+$/, '')) || 'fichier';
   const file = `${Date.now().toString(36)}-${randomUUID().slice(0, 6)}-${clean}.${extension}`;
-  const directory = getMediaDir();
-  await mkdir(directory, { recursive: true });
-  await writeFile(path.join(directory, file), input);
+  const name = `${clean}.${extension}`.slice(0, 160);
+  if (useDatabase()) {
+    await persistMedia([
+      {
+        url: `/media/${file}`,
+        filename: name,
+        mime: ATTACHMENT_TYPES[extension] ?? 'application/octet-stream',
+        bytes: input.length,
+        width: null,
+        height: null,
+        kind: 'file',
+        data: input,
+      },
+    ]);
+  } else {
+    const directory = getMediaDir();
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, file), input);
+  }
   return {
-    name: `${clean}.${extension}`.slice(0, 160),
+    name,
     file,
     size: input.length,
   };

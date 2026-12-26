@@ -2,6 +2,8 @@
 dist/
 # contenu éditable local (volume Fly.io en production)
 /data/
+# projet Vercel local (jamais commite)
+.vercel/
 # generated types
 .astro/
 
